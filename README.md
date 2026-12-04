@@ -1,77 +1,27 @@
-## 1. Project Setup & Dependencies
+# GitHub Issue Tracker
 
-Scaffold the Vite React TypeScript project and install runtime, charting, spreadsheet, and serverless type dependencies:
+A public issue dashboard backed by a dedicated public GitHub repository. Visitors can browse, filter, chart, and export issues. Approved GitHub users can create, close, and reopen them. Descriptions load on demand; historical creation and closure times are stored in a hidden comment in each issue body.
 
-```bash
-npm create vite@latest issue-tracker -- --template react-ts
-cd issue-tracker
-npm install react-markdown remark-gfm recharts xlsx lucide-react
-npm install -D @vercel/node
+## Setup
 
-```
+1. Create a dedicated **public GitHub repository** for tracker data. Enable Issues.
+2. Create a fine-grained GitHub personal access token scoped to that repository, with **Issues: Read and write**. The token stays on the server.
+3. Create a GitHub OAuth App with homepage `http://localhost:3000` and authorization callback `http://localhost:3000/api/auth/callback` for local use. Create a separate OAuth App for production with its production URL and matching callback.
+4. Run `npm install`, copy `.env.example` to `.env.local`, and fill in the values. Use a random `SESSION_SECRET` of at least 32 characters. `EDITOR_GITHUB_LOGINS` is a comma-separated list of approved GitHub usernames; matching is case-insensitive. `APP_URL` must exactly match the origin used in the browser.
+5. Run `npx vercel dev` to serve both Vite and the `/api` functions. Plain `npm run dev` serves only the frontend.
 
-Initialize Tailwind CSS and add the `shadcn/ui` components used across the app (`button`, `input`, `textarea`, `badge`, `card`, `dialog`, `sheet`, `select`, `tabs`, `skeleton`).
+On a fresh tracker repository, `GET /api/issues?mode=summary` should return `{ "items": [] }`. Open the app and use **Editor sign-in** to test a permitted GitHub account. Public reads work without signing in.
 
-Place the files at these paths:
+## Deploy to Vercel
 
-* `api/issues.ts`
-* `src/lib/issueParser.ts`
-* `src/lib/issueCache.ts`
-* `src/lib/exportExcel.ts`
-* `src/hooks/useIssueFilters.ts`
-* `src/components/FilterBar.tsx`
-* `src/components/IssueList.tsx`
-* `src/components/IssueDetailSheet.tsx`
-* `src/components/CreateIssueDialog.tsx`
-* `src/components/AnalyticsView.tsx`
-* `src/App.tsx`
+Import this application repository as a Vercel project using the Vite defaults: build command `npm run build`, output directory `dist`. Set all variables from `.env.example` in Vercel Project Settings, with `APP_URL` set to the final HTTPS origin and the production OAuth App credentials. The callback registered with GitHub must be `https://YOUR-DOMAIN/api/auth/callback`. Do not prefix secrets with `VITE_`.
 
----
+The GitHub token can edit only the dedicated tracker repository. The server checks an approved GitHub session on every write; public users can only read. To revoke an editor, remove their username from `EDITOR_GITHUB_LOGINS` and redeploy. Sessions expire after seven days.
 
-## 2. GitHub Repository & Token Configuration
+## Data and reports
 
-1. Create a dedicated public GitHub repository (for example, `project-issue-tracker`) to store the issues.
-2. Generate a **Fine-grained Personal Access Token** in GitHub (`Settings` -> `Developer settings` -> `Personal access tokens` -> `Fine-grained tokens`):
-* **Resource owner:** Your GitHub account or organization.
-* **Repository access:** `Only select repositories` -> choose your tracker repo.
-* **Repository permissions:** Set **Issues** to `Read and write` (leave other permissions as `No access`).
+The issue list and charts use summary data cached for five minutes in the browser. Refresh checks GitHub for changes; opening an issue fetches its full Markdown description on demand. Filters, charts, and the default Excel export use cached summaries without additional requests. The optional full-description export fetches missing descriptions and fails visibly if any requested description cannot be loaded. Date filters and daily reporting use the viewer's browser timezone. The workbook has **Tasks**, **Daily Summary**, and **Filters Applied** sheets.
 
+## Development checks
 
-
----
-
-## 3. Local Development (`vercel dev`)
-
-Create `.env.local` in the project root (keep it out of Git):
-
-```env
-GITHUB_TOKEN=github_pat_your_token_here
-GITHUB_OWNER=your-github-username
-GITHUB_REPO=project-issue-tracker
-
-```
-
-Run the Vercel local development server so both Vite and `/api/issues` execute together:
-
-```bash
-npx vercel dev
-
-```
-
-* `npx vercel dev` serves the React app and runs `api/issues.ts` on the same local port (plain `npm run dev` will not execute `/api/issues`).
-* Verify `GET /api/issues?mode=summary` returns `{ "items": [] }` on a fresh repository.
-
----
-
-## 4. Deploying to Vercel
-
-1. Push the repository to GitHub.
-2. In the Vercel dashboard, click **Add New... -> Project**, import the repository, and keep the Vite build settings (`npm run build` / `dist`).
-3. Under **Environment Variables**, add:
-* `GITHUB_TOKEN`
-* `GITHUB_OWNER`
-* `GITHUB_REPO`
-*(Do not prefix these with `VITE_`, so they stay on the server inside `api/issues.ts`.)*
-
-
-4. Deploy the project and open the live Vercel URL to test creating an issue, toggling `Open`/`Closed`, viewing charts, and exporting `.xlsx`.
+Run `npm run build` for TypeScript and production bundling, and `npm test` for unit and API tests. API and OAuth end-to-end checks require valid GitHub and Vercel configuration.
