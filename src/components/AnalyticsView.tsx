@@ -1,7 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
+import type { TooltipContentProps } from 'recharts';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { Button } from './ui/button';
 import type { IssueSummary } from '../lib/issueParser';
@@ -20,8 +22,53 @@ function periodLabel(period: string, grouping: PeriodGrouping): string {
   return `Day ${period}`;
 }
 
+interface FloatingChartTooltipProps extends TooltipContentProps {
+  grouping: PeriodGrouping;
+  duration: boolean;
+  scrollRegion: React.RefObject<HTMLDivElement | null>;
+}
+
+function FloatingChartTooltip({ active, payload, label, coordinate, grouping, duration, scrollRegion }: FloatingChartTooltipProps) {
+  const tooltipRef = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState(100);
+
+  useLayoutEffect(() => {
+    const measuredHeight = tooltipRef.current?.getBoundingClientRect().height;
+    if (measuredHeight && measuredHeight !== height) setHeight(measuredHeight);
+  }, [active, label, payload, height]);
+
+  const region = scrollRegion.current;
+  const entries = payload.filter((entry) => entry.value !== null && entry.value !== undefined);
+  if (!active || !coordinate || !region || entries.length === 0) return null;
+
+  const regionBox = region.getBoundingClientRect();
+  const width = Math.min(240, document.documentElement.clientWidth - 16);
+  const left = Math.max(8, Math.min(regionBox.left + coordinate.x - region.scrollLeft + 12, document.documentElement.clientWidth - width - 8));
+  const top = Math.max(8, Math.min(regionBox.top + coordinate.y + 12, document.documentElement.clientHeight - height - 8));
+
+  return createPortal(
+    <div
+      ref={tooltipRef}
+      className="rounded border bg-card p-3 text-sm text-card-foreground shadow-lg"
+      style={{ position: 'fixed', left, top, width, zIndex: 50, pointerEvents: 'none' }}
+      role="tooltip"
+    >
+      <div className="mb-1 font-medium">{periodLabel(String(label), grouping)}</div>
+      {entries.map((entry) => (
+        <div key={String(entry.dataKey)} className="flex items-center justify-between gap-3">
+          <span style={{ color: entry.color }}>{entry.name}</span>
+          <span>{entry.value}{duration ? ' hrs' : ''}</span>
+        </div>
+      ))}
+    </div>,
+    document.body
+  );
+}
+
 export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ issues }) => {
   const [grouping, setGrouping] = useState<PeriodGrouping>('day');
+  const countsRegion = useRef<HTMLDivElement>(null);
+  const durationRegion = useRef<HTMLDivElement>(null);
   const analytics = useMemo(() => buildAnalytics(issues, grouping), [issues, grouping]);
   const groupName = grouping[0].toUpperCase() + grouping.slice(1);
   const plotWidth = `max(100%, ${analytics.series.length * 64}px)`;
@@ -51,14 +98,14 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ issues }) => {
           <Card className="min-w-0">
             <CardHeader><CardTitle>Tasks Created vs. Closed by {groupName}</CardTitle><CardDescription>Volume grouped by local creation and closure {grouping === 'day' ? 'dates' : grouping === 'week' ? 'weeks starting Monday' : 'calendar months'}</CardDescription></CardHeader>
             <CardContent className="min-w-0">
-              <div role="region" tabIndex={0} aria-label={`Tasks created and closed by ${grouping}; scroll horizontally for more periods`} className="h-80 w-full touch-pan-x overflow-x-auto overflow-y-hidden">
+              <div ref={countsRegion} role="region" tabIndex={0} aria-label={`Tasks created and closed by ${grouping}; scroll horizontally for more periods`} className="h-80 w-full overflow-x-auto overflow-y-hidden">
                 <div style={{ width: plotWidth, height: '100%' }}>
                   <ResponsiveContainer key={grouping} width="100%" height="100%">
                     <BarChart data={analytics.series}>
                       <CartesianGrid strokeDasharray="3 3" />
                       <XAxis dataKey="period" tick={{ fontSize: 12 }} />
                       <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
-                      <Tooltip labelFormatter={(value) => periodLabel(String(value), grouping)} />
+                      <Tooltip content={(props) => <FloatingChartTooltip {...props} grouping={grouping} duration={false} scrollRegion={countsRegion} />} />
                       <Legend />
                       <Bar dataKey="created" name="Created" fill="#2563eb" radius={[4, 4, 0, 0]} />
                       <Bar dataKey="closed" name="Closed" fill="#16a34a" radius={[4, 4, 0, 0]} />
@@ -72,14 +119,14 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ issues }) => {
           <Card className="min-w-0">
             <CardHeader><CardTitle>Avg Resolution Duration by {groupName} (Hours)</CardTitle><CardDescription>Average elapsed time for eligible tasks closed in each {grouping}</CardDescription></CardHeader>
             <CardContent className="min-w-0">
-              <div role="region" tabIndex={0} aria-label={`Average resolution duration by ${grouping}; scroll horizontally for more periods`} className="h-80 w-full touch-pan-x overflow-x-auto overflow-y-hidden">
+              <div ref={durationRegion} role="region" tabIndex={0} aria-label={`Average resolution duration by ${grouping}; scroll horizontally for more periods`} className="h-80 w-full overflow-x-auto overflow-y-hidden">
                 <div style={{ width: plotWidth, height: '100%' }}>
                   <ResponsiveContainer key={grouping} width="100%" height="100%">
                     <BarChart data={analytics.series}>
                       <CartesianGrid strokeDasharray="3 3" />
                       <XAxis dataKey="period" tick={{ fontSize: 12 }} />
                       <YAxis unit="h" tick={{ fontSize: 12 }} />
-                      <Tooltip labelFormatter={(value) => periodLabel(String(value), grouping)} formatter={(value) => [`${value ?? 0} hrs`, 'Avg Duration']} />
+                      <Tooltip content={(props) => <FloatingChartTooltip {...props} grouping={grouping} duration scrollRegion={durationRegion} />} />
                       <Legend />
                       <Bar dataKey="avgResolutionHours" name="Avg Duration (hrs)" fill="#d97706" radius={[4, 4, 0, 0]} />
                     </BarChart>
