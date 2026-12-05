@@ -22,6 +22,14 @@ function periodLabel(period: string, grouping: PeriodGrouping): string {
   return `Day ${period}`;
 }
 
+function isChartNavigationKey(event: React.KeyboardEvent<HTMLDivElement>): boolean {
+  return !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
+    && (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'Enter')
+    && event.target instanceof Element
+    && event.target.matches('svg.recharts-surface')
+    && event.target === document.activeElement;
+}
+
 interface FloatingChartTooltipProps extends TooltipContentProps {
   grouping: PeriodGrouping;
   duration: boolean;
@@ -101,7 +109,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ issues }) => {
           <Card className="min-w-0">
             <CardHeader><CardTitle>Tasks Created vs. Closed by {groupName}</CardTitle><CardDescription>Volume grouped by local creation and closure {grouping === 'day' ? 'dates' : grouping === 'week' ? 'weeks starting Monday' : 'calendar months'}</CardDescription></CardHeader>
             <CardContent className="min-w-0">
-              <div ref={countsRegion} role="region" tabIndex={0} aria-label={`Tasks created and closed by ${grouping}; scroll horizontally for more periods`} className="h-80 w-full overflow-x-auto overflow-y-hidden" onScroll={() => setCountsTooltipDismissed(true)} onMouseMove={() => setCountsTooltipDismissed(false)}>
+              <div ref={countsRegion} role="region" tabIndex={0} aria-label={`Tasks created and closed by ${grouping}; scroll horizontally for more periods`} className="h-80 w-full overflow-x-auto overflow-y-hidden" onScroll={() => setCountsTooltipDismissed(true)} onMouseMove={() => setCountsTooltipDismissed(false)} onKeyDown={(event) => { if (isChartNavigationKey(event)) setCountsTooltipDismissed(false); }}>
                 <div style={{ width: plotWidth, height: '100%' }}>
                   <ResponsiveContainer key={grouping} width="100%" height="100%">
                     <BarChart data={analytics.series}>
@@ -122,7 +130,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ issues }) => {
           <Card className="min-w-0">
             <CardHeader><CardTitle>Avg Resolution Duration by {groupName} (Hours)</CardTitle><CardDescription>Average elapsed time for eligible tasks closed in each {grouping}</CardDescription></CardHeader>
             <CardContent className="min-w-0">
-              <div ref={durationRegion} role="region" tabIndex={0} aria-label={`Average resolution duration by ${grouping}; scroll horizontally for more periods`} className="h-80 w-full overflow-x-auto overflow-y-hidden" onScroll={() => setDurationTooltipDismissed(true)} onMouseMove={() => setDurationTooltipDismissed(false)}>
+              <div ref={durationRegion} role="region" tabIndex={0} aria-label={`Average resolution duration by ${grouping}; scroll horizontally for more periods`} className="h-80 w-full overflow-x-auto overflow-y-hidden" onScroll={() => setDurationTooltipDismissed(true)} onMouseMove={() => setDurationTooltipDismissed(false)} onKeyDown={(event) => { if (isChartNavigationKey(event)) setDurationTooltipDismissed(false); }}>
                 <div style={{ width: plotWidth, height: '100%' }}>
                   <ResponsiveContainer key={grouping} width="100%" height="100%">
                     <BarChart data={analytics.series}>
