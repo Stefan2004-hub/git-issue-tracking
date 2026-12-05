@@ -25,10 +25,11 @@ function periodLabel(period: string, grouping: PeriodGrouping): string {
 interface FloatingChartTooltipProps extends TooltipContentProps {
   grouping: PeriodGrouping;
   duration: boolean;
+  dismissed: boolean;
   scrollRegion: React.RefObject<HTMLDivElement | null>;
 }
 
-function FloatingChartTooltip({ active, payload, label, coordinate, grouping, duration, scrollRegion }: FloatingChartTooltipProps) {
+function FloatingChartTooltip({ active, payload, label, coordinate, grouping, duration, dismissed, scrollRegion }: FloatingChartTooltipProps) {
   const tooltipRef = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(100);
 
@@ -39,7 +40,7 @@ function FloatingChartTooltip({ active, payload, label, coordinate, grouping, du
 
   const region = scrollRegion.current;
   const entries = payload.filter((entry) => entry.value !== null && entry.value !== undefined);
-  if (!active || !coordinate || !region || entries.length === 0) return null;
+  if (!active || dismissed || !coordinate || !region || entries.length === 0) return null;
 
   const regionBox = region.getBoundingClientRect();
   const width = Math.min(240, document.documentElement.clientWidth - 16);
@@ -67,6 +68,8 @@ function FloatingChartTooltip({ active, payload, label, coordinate, grouping, du
 
 export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ issues }) => {
   const [grouping, setGrouping] = useState<PeriodGrouping>('day');
+  const [countsTooltipDismissed, setCountsTooltipDismissed] = useState(false);
+  const [durationTooltipDismissed, setDurationTooltipDismissed] = useState(false);
   const countsRegion = useRef<HTMLDivElement>(null);
   const durationRegion = useRef<HTMLDivElement>(null);
   const analytics = useMemo(() => buildAnalytics(issues, grouping), [issues, grouping]);
@@ -98,14 +101,14 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ issues }) => {
           <Card className="min-w-0">
             <CardHeader><CardTitle>Tasks Created vs. Closed by {groupName}</CardTitle><CardDescription>Volume grouped by local creation and closure {grouping === 'day' ? 'dates' : grouping === 'week' ? 'weeks starting Monday' : 'calendar months'}</CardDescription></CardHeader>
             <CardContent className="min-w-0">
-              <div ref={countsRegion} role="region" tabIndex={0} aria-label={`Tasks created and closed by ${grouping}; scroll horizontally for more periods`} className="h-80 w-full overflow-x-auto overflow-y-hidden">
+              <div ref={countsRegion} role="region" tabIndex={0} aria-label={`Tasks created and closed by ${grouping}; scroll horizontally for more periods`} className="h-80 w-full overflow-x-auto overflow-y-hidden" onScroll={() => setCountsTooltipDismissed(true)} onMouseMove={() => setCountsTooltipDismissed(false)}>
                 <div style={{ width: plotWidth, height: '100%' }}>
                   <ResponsiveContainer key={grouping} width="100%" height="100%">
                     <BarChart data={analytics.series}>
                       <CartesianGrid strokeDasharray="3 3" />
                       <XAxis dataKey="period" tick={{ fontSize: 12 }} />
                       <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
-                      <Tooltip content={(props) => <FloatingChartTooltip {...props} grouping={grouping} duration={false} scrollRegion={countsRegion} />} />
+                      <Tooltip content={(props) => <FloatingChartTooltip {...props} grouping={grouping} duration={false} dismissed={countsTooltipDismissed} scrollRegion={countsRegion} />} />
                       <Legend />
                       <Bar dataKey="created" name="Created" fill="#2563eb" radius={[4, 4, 0, 0]} />
                       <Bar dataKey="closed" name="Closed" fill="#16a34a" radius={[4, 4, 0, 0]} />
@@ -119,14 +122,14 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ issues }) => {
           <Card className="min-w-0">
             <CardHeader><CardTitle>Avg Resolution Duration by {groupName} (Hours)</CardTitle><CardDescription>Average elapsed time for eligible tasks closed in each {grouping}</CardDescription></CardHeader>
             <CardContent className="min-w-0">
-              <div ref={durationRegion} role="region" tabIndex={0} aria-label={`Average resolution duration by ${grouping}; scroll horizontally for more periods`} className="h-80 w-full overflow-x-auto overflow-y-hidden">
+              <div ref={durationRegion} role="region" tabIndex={0} aria-label={`Average resolution duration by ${grouping}; scroll horizontally for more periods`} className="h-80 w-full overflow-x-auto overflow-y-hidden" onScroll={() => setDurationTooltipDismissed(true)} onMouseMove={() => setDurationTooltipDismissed(false)}>
                 <div style={{ width: plotWidth, height: '100%' }}>
                   <ResponsiveContainer key={grouping} width="100%" height="100%">
                     <BarChart data={analytics.series}>
                       <CartesianGrid strokeDasharray="3 3" />
                       <XAxis dataKey="period" tick={{ fontSize: 12 }} />
                       <YAxis unit="h" tick={{ fontSize: 12 }} />
-                      <Tooltip content={(props) => <FloatingChartTooltip {...props} grouping={grouping} duration scrollRegion={durationRegion} />} />
+                      <Tooltip content={(props) => <FloatingChartTooltip {...props} grouping={grouping} duration dismissed={durationTooltipDismissed} scrollRegion={durationRegion} />} />
                       <Legend />
                       <Bar dataKey="avgResolutionHours" name="Avg Duration (hrs)" fill="#d97706" radius={[4, 4, 0, 0]} />
                     </BarChart>
