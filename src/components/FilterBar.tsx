@@ -39,16 +39,15 @@ export const FilterBar: React.FC<FilterBarProps> = ({
 }) => {
   return (
     <div className="space-y-3 rounded-lg border bg-card p-4 text-card-foreground">
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-5">
-        <div className="lg:col-span-2">
-          <Input
-            type="search"
-            placeholder="Search by #number, title, summary, or label..."
-            value={filters.search}
-            onChange={(e) => onSearchChange(e.target.value)}
-            aria-label="Search issues"
-          />
-        </div>
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(2,minmax(0,1fr))_repeat(2,minmax(9.5rem,1fr))]">
+        <Input
+          className="min-w-0 md:col-span-2 lg:col-span-1"
+          type="search"
+          placeholder="Search by #number, title, summary, or label..."
+          value={filters.search}
+          onChange={(e) => onSearchChange(e.target.value)}
+          aria-label="Search issues"
+        />
 
         <Select
           value={filters.status}
@@ -65,7 +64,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
         </Select>
 
         <Select value={filters.label} onValueChange={onLabelChange}>
-          <SelectTrigger aria-label="Filter by label">
+          <SelectTrigger className="min-w-0 [&>span]:block [&>span]:truncate" aria-label="Filter by label">
             <SelectValue placeholder="Label" />
           </SelectTrigger>
           <SelectContent>
@@ -78,22 +77,22 @@ export const FilterBar: React.FC<FilterBarProps> = ({
           </SelectContent>
         </Select>
 
-        <div className="flex items-center gap-2">
-          <Input
-            type="date"
-            value={filters.fromDate}
-            onChange={(e) => onFromDateChange(e.target.value)}
-            aria-label="From date"
-            title="Created from date"
-          />
-          <Input
-            type="date"
-            value={filters.toDate}
-            onChange={(e) => onToDateChange(e.target.value)}
-            aria-label="To date"
-            title="Created to date"
-          />
-        </div>
+        <Input
+          className="min-w-0"
+          type="date"
+          value={filters.fromDate}
+          onChange={(e) => onFromDateChange(e.target.value)}
+          aria-label="From date"
+          title="Created from date"
+        />
+        <Input
+          className="min-w-0"
+          type="date"
+          value={filters.toDate}
+          onChange={(e) => onToDateChange(e.target.value)}
+          aria-label="To date"
+          title="Created to date"
+        />
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
