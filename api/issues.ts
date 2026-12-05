@@ -70,8 +70,12 @@ function readLabels(value: unknown): string[] | undefined {
   return value.map((item: string) => item.trim());
 }
 
-async function fetchAllRawIssues(config: Config): Promise<RawGitHubIssue[]> {
-  const results: RawGitHubIssue[] = [];
+async function fetchAllSummaries(config: Config): Promise<{
+  items: ReturnType<typeof parseIssueSummary>[];
+  versions: string[];
+}> {
+  const items: ReturnType<typeof parseIssueSummary>[] = [];
+  const versions: string[] = [];
 
   for (let page = 1; ; page += 1) {
     const url = `${GITHUB_API_BASE}/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(
@@ -93,15 +97,18 @@ async function fetchAllRawIssues(config: Config): Promise<RawGitHubIssue[]> {
     }
 
     // GitHub's /issues endpoint includes pull requests unless filtered out
-    const issuesOnly = batch.filter((item) => !item.pull_request);
-    results.push(...issuesOnly);
+    for (const issue of batch) {
+      if (issue.pull_request) continue;
+      items.push(parseIssueSummary(issue));
+      versions.push(`${issue.number}:${issue.updated_at ?? ''}`);
+    }
 
     if (batch.length < 100) {
       break;
     }
   }
 
-  return results;
+  return { items, versions };
 }
 
 async function fetchSingleRawIssue(
@@ -159,12 +166,11 @@ async function handleGet(
 
   if (modeParam !== 'summary') { res.status(400).json({ error: 'mode must be summary or detail.' }); return; }
 
-  const rawIssues = await fetchAllRawIssues(config);
-  const etag = `"${createHash('sha256').update(rawIssues.map((issue) => `${issue.number}:${issue.updated_at ?? ''}`).sort().join('|')).digest('hex')}"`;
+  const { items, versions } = await fetchAllSummaries(config);
+  const etag = `"${createHash('sha256').update(versions.sort().join('|')).digest('hex')}"`;
   res.setHeader('ETag', etag);
   res.setHeader('Cache-Control', 'private, no-cache');
   if (req.headers['if-none-match'] === etag) { res.status(304).end(); return; }
-  const items = rawIssues.map(parseIssueSummary);
   res.status(200).json({ items });
 }
 

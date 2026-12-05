@@ -1,226 +1,91 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
+  Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
-import { formatDuration, IssueSummary } from '../lib/issueParser';
-import { localDayKey } from '../lib/date';
+import { Button } from './ui/button';
+import type { IssueSummary } from '../lib/issueParser';
+import { buildAnalytics } from '../lib/analytics';
+import type { PeriodGrouping } from '../lib/date';
 
 export interface AnalyticsViewProps {
   issues: IssueSummary[];
 }
 
-interface DailyMetricPoint {
-  date: string;
-  created: number;
-  closed: number;
-  avgResolutionHours: number;
-  closedWithDurationCount: number;
+const GROUPINGS: PeriodGrouping[] = ['day', 'week', 'month'];
+
+function periodLabel(period: string, grouping: PeriodGrouping): string {
+  if (grouping === 'week') return `Week of ${period} (Monday–Sunday)`;
+  if (grouping === 'month') return `Month ${period}`;
+  return `Day ${period}`;
 }
 
 export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ issues }) => {
-  const analytics = useMemo(() => {
-    let openCount = 0;
-    let closedCount = 0;
-    const validDurationsMs: number[] = [];
-
-    const dayBuckets = new Map<
-      string,
-      {
-        date: string;
-        created: number;
-        closed: number;
-        durationSumMs: number;
-        closedWithDurationCount: number;
-      }
-    >();
-
-    const getBucket = (dayKey: string) => {
-      let bucket = dayBuckets.get(dayKey);
-      if (!bucket) {
-        bucket = {
-          date: dayKey,
-          created: 0,
-          closed: 0,
-          durationSumMs: 0,
-          closedWithDurationCount: 0,
-        };
-        dayBuckets.set(dayKey, bucket);
-      }
-      return bucket;
-    };
-
-    for (const issue of issues) {
-      if (issue.state === 'closed') {
-        closedCount += 1;
-      } else {
-        openCount += 1;
-      }
-
-      const createdDay = localDayKey(issue.createdAt);
-      if (createdDay) {
-        getBucket(createdDay).created += 1;
-      }
-
-      if (issue.state === 'closed' && issue.closedAt) {
-        const closedDay = localDayKey(issue.closedAt);
-        if (closedDay) {
-          const bucket = getBucket(closedDay);
-          bucket.closed += 1;
-
-          if (issue.durationMs !== null && issue.durationMs > 0) {
-            validDurationsMs.push(issue.durationMs);
-            bucket.durationSumMs += issue.durationMs;
-            bucket.closedWithDurationCount += 1;
-          }
-        }
-      }
-    }
-
-    const avgDurationMs =
-      validDurationsMs.length > 0
-        ? Math.round(
-            validDurationsMs.reduce((sum, ms) => sum + ms, 0) / validDurationsMs.length
-          )
-        : null;
-
-    const dailySeries: DailyMetricPoint[] = Array.from(dayBuckets.values())
-      .sort((a, b) => a.date.localeCompare(b.date))
-      .map((bucket) => ({
-        date: bucket.date,
-        created: bucket.created,
-        closed: bucket.closed,
-        closedWithDurationCount: bucket.closedWithDurationCount,
-        avgResolutionHours:
-          bucket.closedWithDurationCount > 0
-            ? Number(
-                (
-                  bucket.durationSumMs /
-                  bucket.closedWithDurationCount /
-                  3_600_000
-                ).toFixed(2)
-              )
-            : 0,
-      }));
-
-    return {
-      totalCount: issues.length,
-      openCount,
-      closedCount,
-      avgDurationLabel: avgDurationMs !== null ? formatDuration(avgDurationMs) : 'N/A',
-      dailySeries,
-    };
-  }, [issues]);
+  const [grouping, setGrouping] = useState<PeriodGrouping>('day');
+  const analytics = useMemo(() => buildAnalytics(issues, grouping), [issues, grouping]);
+  const groupName = grouping[0].toUpperCase() + grouping.slice(1);
+  const plotWidth = `max(100%, ${analytics.series.length * 64}px)`;
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Filtered Tasks</CardDescription>
-            <CardTitle className="text-3xl">{analytics.totalCount}</CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            Matches active search, date, status, and label filters
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Open Tasks</CardDescription>
-            <CardTitle className="text-3xl">{analytics.openCount}</CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            Currently active or awaiting completion
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Closed Tasks</CardDescription>
-            <CardTitle className="text-3xl">{analytics.closedCount}</CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            Completed issues with recorded close timestamps
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Avg Resolution Time</CardDescription>
-            <CardTitle className="text-2xl">{analytics.avgDurationLabel}</CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            Calculated from created and closed timestamps
-          </CardContent>
-        </Card>
+        <Card><CardHeader className="pb-2"><CardDescription>Filtered Tasks</CardDescription><CardTitle className="text-3xl">{analytics.totalCount}</CardTitle></CardHeader><CardContent className="text-xs text-muted-foreground">Matches active search, date, status, and label filters</CardContent></Card>
+        <Card><CardHeader className="pb-2"><CardDescription>Open Tasks</CardDescription><CardTitle className="text-3xl">{analytics.openCount}</CardTitle></CardHeader><CardContent className="text-xs text-muted-foreground">Currently active or awaiting completion</CardContent></Card>
+        <Card><CardHeader className="pb-2"><CardDescription>Closed Tasks</CardDescription><CardTitle className="text-3xl">{analytics.closedCount}</CardTitle></CardHeader><CardContent className="text-xs text-muted-foreground">Completed issues with recorded close timestamps</CardContent></Card>
+        <Card><CardHeader className="pb-2"><CardDescription>Avg Resolution Time</CardDescription><CardTitle className="text-2xl">{analytics.avgDurationLabel}</CardTitle></CardHeader><CardContent className="text-xs text-muted-foreground">Calculated from created and closed timestamps</CardContent></Card>
       </div>
 
-      {analytics.dailySeries.length === 0 ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>No Activity Data</CardTitle>
-            <CardDescription>
-              Adjust or clear your active filters to see daily task counts and durations.
-            </CardDescription>
-          </CardHeader>
-        </Card>
+      <fieldset className="flex flex-wrap items-center gap-2">
+        <legend className="mb-2 text-sm font-medium">Group both charts by</legend>
+        {GROUPINGS.map((option) => (
+          <Button key={option} type="button" size="sm" variant={grouping === option ? 'default' : 'outline'} aria-pressed={grouping === option} onClick={() => setGrouping(option)}>
+            {option[0].toUpperCase() + option.slice(1)}
+          </Button>
+        ))}
+      </fieldset>
+
+      {analytics.series.length === 0 ? (
+        <Card><CardHeader><CardTitle>No Activity Data</CardTitle><CardDescription>Adjust or clear your active filters to see task counts and durations.</CardDescription></CardHeader></Card>
       ) : (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <Card>
-            <CardHeader>
-              <CardTitle>Tasks Created vs. Closed by Day</CardTitle>
-              <CardDescription>
-                Daily volume grouped by creation and closure dates
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="h-80">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={analytics.dailySeries}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="date" tick={{ fontSize: 12 }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
-                  <Tooltip />
-                  <Legend />
-                  <Bar dataKey="created" name="Created" fill="#2563eb" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="closed" name="Closed" fill="#16a34a" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
+        <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-2">
+          <Card className="min-w-0">
+            <CardHeader><CardTitle>Tasks Created vs. Closed by {groupName}</CardTitle><CardDescription>Volume grouped by local creation and closure {grouping === 'day' ? 'dates' : grouping === 'week' ? 'weeks starting Monday' : 'calendar months'}</CardDescription></CardHeader>
+            <CardContent className="min-w-0">
+              <div role="region" tabIndex={0} aria-label={`Tasks created and closed by ${grouping}; scroll horizontally for more periods`} className="h-80 w-full touch-pan-x overflow-x-auto overflow-y-hidden">
+                <div style={{ width: plotWidth, height: '100%' }}>
+                  <ResponsiveContainer key={grouping} width="100%" height="100%">
+                    <BarChart data={analytics.series}>
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis dataKey="period" tick={{ fontSize: 12 }} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
+                      <Tooltip labelFormatter={(value) => periodLabel(String(value), grouping)} />
+                      <Legend />
+                      <Bar dataKey="created" name="Created" fill="#2563eb" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="closed" name="Closed" fill="#16a34a" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Avg Resolution Duration by Day (Hours)</CardTitle>
-              <CardDescription>
-                Average elapsed time from creation to closure for tasks closed that day
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="h-80">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={analytics.dailySeries}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="date" tick={{ fontSize: 12 }} />
-                  <YAxis unit="h" tick={{ fontSize: 12 }} />
-                  <Tooltip
-                    formatter={(value) => [`${value ?? 0} hrs`, 'Avg Duration']}
-                  />
-                  <Legend />
-                  <Bar
-                    dataKey="avgResolutionHours"
-                    name="Avg Duration (hrs)"
-                    fill="#d97706"
-                    radius={[4, 4, 0, 0]}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
+          <Card className="min-w-0">
+            <CardHeader><CardTitle>Avg Resolution Duration by {groupName} (Hours)</CardTitle><CardDescription>Average elapsed time for eligible tasks closed in each {grouping}</CardDescription></CardHeader>
+            <CardContent className="min-w-0">
+              <div role="region" tabIndex={0} aria-label={`Average resolution duration by ${grouping}; scroll horizontally for more periods`} className="h-80 w-full touch-pan-x overflow-x-auto overflow-y-hidden">
+                <div style={{ width: plotWidth, height: '100%' }}>
+                  <ResponsiveContainer key={grouping} width="100%" height="100%">
+                    <BarChart data={analytics.series}>
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis dataKey="period" tick={{ fontSize: 12 }} />
+                      <YAxis unit="h" tick={{ fontSize: 12 }} />
+                      <Tooltip labelFormatter={(value) => periodLabel(String(value), grouping)} formatter={(value) => [`${value ?? 0} hrs`, 'Avg Duration']} />
+                      <Legend />
+                      <Bar dataKey="avgResolutionHours" name="Avg Duration (hrs)" fill="#d97706" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
             </CardContent>
           </Card>
         </div>

@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from './components/ui/tabs';
 import { useIssueFilters } from './hooks/useIssueFilters';
 import { issueCache } from './lib/issueCache';
 import { IssueDetail, IssueSummary } from './lib/issueParser';
+import { paginateIssues } from './lib/pagination';
 
 const AnalyticsView = lazy(() => import('./components/AnalyticsView').then((module) => ({ default: module.AnalyticsView })));
 const CreateIssueDialog = lazy(() => import('./components/CreateIssueDialog').then((module) => ({ default: module.CreateIssueDialog })));
@@ -22,6 +23,7 @@ export const App: React.FC = () => {
   });
   const [error, setError] = useState<string | null>(null);
   const [editor, setEditor] = useState<string | null>(null);
+  const [issuePage, setIssuePage] = useState(1);
 
   const [selectedIssueNumber, setSelectedIssueNumber] = useState<number | null>(
     null
@@ -81,6 +83,22 @@ export const App: React.FC = () => {
     setToDate,
     resetFilters,
   } = useIssueFilters(issues);
+
+  const { pageCount, currentPage, pageItems, firstShown, lastShown } = paginateIssues(filteredIssues, issuePage);
+
+  useEffect(() => {
+    if (issuePage !== currentPage) setIssuePage(currentPage);
+  }, [issuePage, currentPage]);
+
+  const changeFilter = <T,>(setter: (value: T) => void) => (value: T) => {
+    setIssuePage(1);
+    setter(value);
+  };
+
+  const handleResetFilters = () => {
+    setIssuePage(1);
+    resetFilters();
+  };
 
   const syncFromCache = useCallback(() => {
     const latest = issueCache.getCachedSummaries(true);
@@ -250,12 +268,12 @@ export const App: React.FC = () => {
           hasActiveFilters={hasActiveFilters}
           filteredCount={filteredIssues.length}
           totalCount={issues.length}
-          onSearchChange={setSearch}
-          onStatusChange={setStatus}
-          onLabelChange={setLabel}
-          onFromDateChange={setFromDate}
-          onToDateChange={setToDate}
-          onReset={resetFilters}
+          onSearchChange={changeFilter(setSearch)}
+          onStatusChange={changeFilter(setStatus)}
+          onLabelChange={changeFilter(setLabel)}
+          onFromDateChange={changeFilter(setFromDate)}
+          onToDateChange={changeFilter(setToDate)}
+          onReset={handleResetFilters}
         />
 
         <div className="flex flex-col justify-between gap-3 rounded-lg border bg-card p-3 sm:flex-row sm:items-center">
@@ -306,7 +324,7 @@ export const App: React.FC = () => {
 
           <TabsContent value="issues" className="space-y-4">
             <IssueList
-              issues={filteredIssues}
+              issues={pageItems}
               loading={loading}
               togglingIssueNumber={togglingIssueNumber}
               onSelectIssue={(issueNumber) =>
@@ -315,6 +333,17 @@ export const App: React.FC = () => {
               canEdit={!!editor}
               onToggleState={(issue) => void handleQuickToggleFromList(issue).catch(() => {})}
             />
+            {pageCount > 1 && (
+              <nav className="flex flex-wrap items-center justify-between gap-3" aria-label="Issue pages">
+                <span className="text-sm text-muted-foreground">
+                  Showing {firstShown}–{lastShown} of {filteredIssues.length} matching issues
+                </span>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" disabled={currentPage === 1} onClick={() => setIssuePage(currentPage - 1)}>Previous</Button>
+                  <Button variant="outline" size="sm" disabled={currentPage === pageCount} onClick={() => setIssuePage(currentPage + 1)}>Next</Button>
+                </div>
+              </nav>
+            )}
           </TabsContent>
 
           <TabsContent value="analytics" className="space-y-4">
