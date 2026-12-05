@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import handler from './issues';
 import { setSession } from '../src/server/session';
+import { createHash } from 'node:crypto';
 
 const issue = (number: number) => ({ number, title: `Issue ${number}`, state: 'open', body: 'Body', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', closed_at: null, labels: [] });
 function mockResponse() {
@@ -30,6 +31,36 @@ function editorCookie(): string {
 }
 
 describe('issue API', () => {
+  it('continues after a full upstream page with pull requests and hashes all issue versions', async () => {
+    configure();
+    const first = Array.from({ length: 100 }, (_, index) => index === 49
+      ? { ...issue(50), pull_request: {}, body: 'PR body' }
+      : { ...issue(index + 1), body: `Body ${index + 1}` });
+    const second = [{ ...issue(101), body: '<!-- meta: {"created_at":"2025-12-01T00:00:00Z"} -->\nLater issue' }];
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(async () => new Response(JSON.stringify(first), { status: 200 }))
+      .mockImplementationOnce(async () => new Response(JSON.stringify(second), { status: 200 }))
+      .mockImplementationOnce(async () => new Response(JSON.stringify(first), { status: 200 }))
+      .mockImplementationOnce(async () => new Response(JSON.stringify(second), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const firstRes = mockResponse();
+    await handler(request('GET', { mode: 'summary' }), firstRes.res);
+    const items = (firstRes.raw.body as { items: Array<{ number: number; createdAt: string; cleanBody?: string }> }).items;
+    expect(items).toHaveLength(100);
+    expect(items.map((item) => item.number)).toEqual([...Array.from({ length: 100 }, (_, index) => index + 1).filter((number) => number !== 50), 101]);
+    expect(items[99].createdAt).toBe('2025-12-01T00:00:00.000Z');
+    expect(items[99].cleanBody).toBeUndefined();
+    const expectedEtag = `"${createHash('sha256').update(items.map((item) => `${item.number}:2026-01-01T00:00:00Z`).sort().join('|')).digest('hex')}"`;
+    expect(firstRes.headers.get('ETag')).toBe(expectedEtag);
+
+    const unchanged = mockResponse();
+    await handler({ ...request('GET', { mode: 'summary' }), headers: { 'if-none-match': expectedEtag } } as VercelRequest, unchanged.res);
+    expect(unchanged.raw.code).toBe(304);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock.mock.calls[1][0]).toContain('page=2');
+    expect(fetchMock.mock.calls[3][0]).toContain('page=2');
+  });
   it('paginates all issues, filters pull requests, and honors summary ETags', async () => {
     configure();
     const first = Array.from({ length: 100 }, (_, index) => issue(index + 1));
