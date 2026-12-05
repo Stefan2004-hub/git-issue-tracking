@@ -1,14 +1,14 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createHash } from 'node:crypto';
-import { authorizeWrite } from '../src/server/session';
+import { authorizeWrite } from '../src/server/session.js';
 import {
   extractMetaAndCleanBody,
-  IssueMeta,
+  type IssueMeta,
   parseIssueDetail,
   parseIssueSummary,
-  RawGitHubIssue,
+  type RawGitHubIssue,
   serializeBodyWithMeta,
-} from '../src/lib/issueParser';
+} from '../src/lib/issueParser.js';
 
 const GITHUB_API_BASE = 'https://api.github.com';
 

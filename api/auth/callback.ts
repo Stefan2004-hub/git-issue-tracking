@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { appUrl, consumeState, isAllowed, setSession } from '../../src/server/session';
+import { appUrl, consumeState, isAllowed, setSession } from '../../src/server/session.js';
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   if (req.method !== 'GET') { res.status(405).end(); return; }
   const code = typeof req.query.code === 'string' ? req.query.code : '';

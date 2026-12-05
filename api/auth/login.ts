@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { appUrl, setState } from '../../src/server/session';
+import { appUrl, setState } from '../../src/server/session.js';
 export default function handler(req: VercelRequest, res: VercelResponse): void {
   if (req.method !== 'GET') { res.status(405).end(); return; }
   const clientId = process.env.GITHUB_OAUTH_CLIENT_ID;
